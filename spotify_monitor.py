@@ -1178,6 +1178,8 @@ WEBHOOK_READY_CHECK_LABEL = "Webhook URL, headers and alert choices look valid"
 EMAIL_UNUSABLE_CHECK_LABEL = "Email alerts are enabled but unusable"
 OAUTH_GUIDE_URL = DOCS_BASE_URL + "/configuration/#spotify-oauth-app"
 SCROBBLE_AUTH_GUIDE_URL = DOCS_BASE_URL + "/configuration/#spotify-recent-play-authorization"
+LASTFM_API_KEY_GUIDE_URL = DOCS_BASE_URL + "/configuration/#lastfm-api-key"
+SCROBBLE_HEALTH_GUIDE_URL = DOCS_BASE_URL + "/configuration/#lastfm-scrobble-health"
 SPOTIFY_WEB_LOGIN_URL = "https://open.spotify.com/"
 SPOTIFY_DEVELOPER_DASHBOARD_URL = "https://developer.spotify.com/dashboard"
 SPOTIFY_APPS_GUIDE_URL = "https://developer.spotify.com/documentation/web-api/concepts/apps"
@@ -1431,7 +1433,7 @@ TARGET_INPUT_ERROR = "Invalid Spotify target. Use a raw user ID, spotify:user:US
 SPOTIFY_OBJECT_TYPES = frozenset({"user", "artist", "track", "album", "playlist"})
 
 # Stable machine-readable recovery categories exposed to tests and future renderers
-RECOVERY_CODES = frozenset({"config.missing", "config.invalid", "config.insecure", "dependency.missing", "secret.missing", "secret.entry", "auth.cookie_invalid", "auth.client_invalid", "auth.rejected", "auth.scrobble_expired", "network.unavailable", "network.timeout", "spotify.rate_limited", "spotify.quota_exceeded", "spotify.unavailable", "target.invalid", "target.not_found", "target.not_visible", "smtp.invalid", "smtp.authentication", "smtp.connection", "webhook.invalid", "webhook.rejected", "webhook.rate_limited", "webhook.connection", "file.unreadable", "file.unwritable", "resource.exhausted", "file.exists", "unknown"})
+RECOVERY_CODES = frozenset({"config.missing", "config.invalid", "config.insecure", "dependency.missing", "secret.missing", "secret.entry", "auth.cookie_invalid", "auth.client_invalid", "auth.rejected", "auth.scrobble_expired", "auth.api_key_invalid", "network.unavailable", "network.timeout", "spotify.rate_limited", "spotify.quota_exceeded", "spotify.unavailable", "lastfm.pro_required", "lastfm.rate_limited", "lastfm.unavailable", "target.invalid", "target.not_found", "target.not_visible", "smtp.invalid", "smtp.authentication", "smtp.connection", "webhook.invalid", "webhook.rejected", "webhook.rate_limited", "webhook.connection", "file.unreadable", "file.unwritable", "resource.exhausted", "file.exists", "unknown"})
 
 
 # Stores one stable recovery category with safe user-facing guidance
@@ -1756,6 +1758,38 @@ def mentions_status_code(code, message):
     return re.search(rf"(?<![\w/]){code}(?!\w)", message) is not None
 
 
+# Classifies a failed Last.fm request by its Last.fm error number, HTTP status or transport failure
+def classify_lastfm_error(error: "LastfmRequestError", safe_detail: str) -> RecoveryAdvice:
+    code = error.lastfm_code
+    status = error.status_code
+    if code == 33:
+        return make_recovery_advice("lastfm.pro_required", "Last.fm requires a Pro subscription on the account that owns the API key", recovery_fix_with_guide("Subscribe to Last.fm Pro on the account that owns LASTFM_API_KEY. To use a key from another account that has Pro, run --set-lastfm-credentials and enter that key", LASTFM_API_KEY_GUIDE_URL), False, safe_detail)
+    if code in (10, 26):
+        return make_recovery_advice("auth.api_key_invalid", "Last.fm rejected the configured API key", recovery_fix_with_guide("Check that the account owning the key has Last.fm Pro, required for API keys from 1 December 2026. If it has, run --set-lastfm-credentials and enter a valid API key", LASTFM_API_KEY_GUIDE_URL), False, safe_detail)
+    if code == 29 or (code is None and status == 429):
+        return make_recovery_advice("lastfm.rate_limited", "Last.fm is rate limiting requests", recovery_fix_with_guide(f"The monitor will retry automatically. If rate limiting continues: {polling_interval_fix(True)}", INTERVALS_GUIDE_URL), True, safe_detail)
+    if code in (6, 7) or (code is None and status == 404):
+        return make_recovery_advice("target.not_found", "Last.fm has no user with that name", recovery_fix_with_guide("Check LASTFM_USERNAME or the --lastfm-username value. A renamed or deleted profile cannot be checked", SCROBBLE_HEALTH_GUIDE_URL), False, safe_detail)
+    if code == 17:
+        return make_recovery_advice("target.not_visible", "The Last.fm profile hides its recent listening information", recovery_fix_with_guide("Turn off 'Hide recent listening information' in the privacy settings of that Last.fm profile", SCROBBLE_HEALTH_GUIDE_URL), False, safe_detail)
+    if code in (8, 11, 16) or (code is None and status is not None and 500 <= status <= 599):
+        return make_recovery_advice("lastfm.unavailable", "Last.fm is temporarily unavailable", recovery_fix_with_guide("Usually nothing to do, the tool retries on its own. If it continues, wait for Last.fm to recover", CONNECTION_GUIDE_URL), True, safe_detail)
+    if code is not None:
+        return make_recovery_advice("unknown", f"Last.fm rejected the request with error {code}" + (f": {error.reason}" if error.reason else ""), recovery_fix_with_guide(unknown_failure_fix(), DOCTOR_GUIDE_URL), True, safe_detail)
+    if status is not None and status >= 400:
+        return make_recovery_advice("unknown", f"Last.fm rejected the request with HTTP {status}", recovery_fix_with_guide(unknown_failure_fix(), DOCTOR_GUIDE_URL), True, safe_detail)
+    if any(isinstance(current, req.exceptions.SSLError) for current in iter_exc_chain(error)):
+        return make_recovery_advice("network.unavailable", "A secure connection to Last.fm could not be established", recovery_fix_with_guide("Check the system clock, CA certificates, firewall and TLS-inspecting proxy settings then retry", TLS_GUIDE_URL), True, safe_detail)
+    transport_code = network_failure_code(error)
+    if transport_code == "network.timeout":
+        return make_recovery_advice("network.timeout", "Last.fm did not answer in time", recovery_fix_with_guide(TRANSIENT_NETWORK_FIX, CONNECTION_GUIDE_URL), True, safe_detail)
+    if transport_code == "network.unavailable":
+        return make_recovery_advice("network.unavailable", "Last.fm could not be reached", recovery_fix_with_guide(TRANSIENT_NETWORK_FIX, CONNECTION_GUIDE_URL), True, safe_detail)
+    if status is not None:
+        return make_recovery_advice("lastfm.unavailable", "Last.fm returned an unexpected response", recovery_fix_with_guide("Usually nothing to do, the tool retries on its own. If it continues, wait for Last.fm to recover", CONNECTION_GUIDE_URL), True, safe_detail)
+    return make_recovery_advice("unknown", "The Last.fm request failed", recovery_fix_with_guide(unknown_failure_fix(), DOCTOR_GUIDE_URL), True, safe_detail)
+
+
 # Classifies a user-facing failure using typed errors, HTTP status and explicit context
 def classify_recovery_error(error: Any = None, context: str = "runtime", detail: Any = "", target_user_id: Optional[str] = None) -> RecoveryAdvice:
     if isinstance(error, RecoveryError):
@@ -1770,6 +1804,8 @@ def classify_recovery_error(error: Any = None, context: str = "runtime", detail:
     if error is not None and is_too_many_open_files(error):
         return make_recovery_advice("resource.exhausted", "This process ran out of file descriptors, which is a local limit and not a Spotify problem", recovery_fix_with_guide("Raise the file descriptor limit, for example with 'ulimit -n 4096', or set LimitNOFILE= if you run under systemd, then restart the tool", DESCRIPTOR_LIMIT_GUIDE_URL), False, safe_detail)
 
+    if isinstance(error, LastfmRequestError):
+        return classify_lastfm_error(error, safe_detail)
     if isinstance(error, SpotifyQuotaExceededError):
         wait_text = f" Spotify requested a wait of {display_time(error.retry_after)}." if error.retry_after is not None else ""
         fix = f"Wait for the user-owned Spotify app quota to recover.{wait_text} If this repeats: {polling_interval_fix(True)}. Development Mode quota is shared across apps owned by the same developer account"
@@ -2831,6 +2867,16 @@ class WebhookConfigurationError(Exception):
 # Raised when a private Last.fm API key cannot be saved safely
 class LastfmConfigurationError(Exception):
     pass
+
+
+# Raised when a Last.fm request fails, so its advice names Last.fm rather than Spotify
+class LastfmRequestError(Exception):
+    # Keeps the Last.fm error number, HTTP status and Last.fm message of the failed request
+    def __init__(self, message: str, lastfm_code: Optional[int] = None, status_code: Optional[int] = None, reason: str = ""):
+        self.lastfm_code = lastfm_code
+        self.status_code = status_code
+        self.reason = reason
+        super().__init__(message)
 
 
 # Raised when scrobble-health PKCE authorization cannot be completed or persisted
@@ -7050,11 +7096,30 @@ def lastfm_get_recent_scrobbles(username: str, api_key: str, session: Optional[r
     url = "https://ws.audioscrobbler.com/2.0/"
     params = {"method": "user.getRecentTracks", "user": username, "api_key": api_key, "limit": 50, "format": "json"}
     debug_print("HTTP GET", url=url, context="Last.fm recent scrobbles", user=f"{username!r}")
-    response = request_session.get(url, params=params, headers={"User-Agent": USER_AGENT}, timeout=FUNCTION_TIMEOUT, verify=VERIFY_SSL)
-    response.raise_for_status()
-    payload = response.json()
+    try:
+        response = request_session.get(url, params=params, headers={"User-Agent": USER_AGENT}, timeout=FUNCTION_TIMEOUT, verify=VERIFY_SSL)
+    except req.RequestException as exc:
+        cause = str(exc).replace(api_key, "<redacted>") if api_key else str(exc)
+        raise LastfmRequestError(f"Last.fm request failed: {cause or type(exc).__name__}") from exc
+    status_code = response.status_code if isinstance(response.status_code, int) else None
+    try:
+        payload = response.json()
+    except ValueError:
+        payload = None
+    # Read before the HTTP status, because Last.fm sends the reason for a 4xx or 5xx answer in the body
     if isinstance(payload, dict) and payload.get("error"):
-        raise RuntimeError(f"Last.fm API error {payload.get('error')}: {payload.get('message', 'unknown error')}")
+        error_value = payload.get("error")
+        error_code = int(error_value) if (isinstance(error_value, int) and not isinstance(error_value, bool)) or (isinstance(error_value, str) and error_value.isdigit()) else None
+        message = payload.get("message")
+        reason = sanitize_terminal_text(message).strip() if isinstance(message, str) else ""
+        raise LastfmRequestError(f"Last.fm API error {error_value}: {reason or 'unknown error'}", error_code, status_code, reason)
+    try:
+        response.raise_for_status()
+    except req.HTTPError:
+        # The URL would carry the API key into the error text, so only the status is kept
+        raise LastfmRequestError(f"Last.fm answered HTTP {status_code}", status_code=status_code) from None
+    if payload is None:
+        raise LastfmRequestError("Last.fm answered with a body that is not JSON", status_code=status_code)
     recent_tracks = payload.get("recenttracks") if isinstance(payload, dict) else None
     tracks = recent_tracks.get("track", []) if isinstance(recent_tracks, dict) else []
     if isinstance(tracks, dict):
