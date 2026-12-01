@@ -1765,9 +1765,9 @@ def classify_lastfm_error(error: "LastfmRequestError", safe_detail: str) -> Reco
     code = error.lastfm_code
     status = error.status_code
     if code == 33:
-        return make_recovery_advice("lastfm.pro_required", "Last.fm requires a Pro subscription on the account that owns the API key", recovery_fix_with_guide("Subscribe to Last.fm Pro on the account that owns LASTFM_API_KEY. To use a key from another account that has Pro, run --set-lastfm-credentials and enter that key", LASTFM_API_KEY_GUIDE_URL), False, safe_detail)
+        return make_recovery_advice("lastfm.pro_required", "Last.fm requires a Pro subscription on the account that owns the API key", recovery_fix_with_guide("Subscribe to Last.fm Pro on the Last.fm account that owns the API key. The key works again once the subscription is active", LASTFM_API_KEY_GUIDE_URL), False, safe_detail)
     if code in (10, 26):
-        return make_recovery_advice("auth.api_key_invalid", "Last.fm rejected the configured API key", recovery_fix_with_guide("Check that the account owning the key has Last.fm Pro, required for API keys from 1 December 2026. If it has, run --set-lastfm-credentials and enter a valid API key", LASTFM_API_KEY_GUIDE_URL), False, safe_detail)
+        return make_recovery_advice("auth.api_key_invalid", "Last.fm rejected the configured API key", recovery_fix_with_guide(f"Copy the API key from {LASTFM_API_ACCOUNTS_URL} and save it with --set-lastfm-credentials", LASTFM_API_KEY_GUIDE_URL), False, safe_detail)
     if code == 29 or (code is None and status == 429):
         return make_recovery_advice("lastfm.rate_limited", "Last.fm is rate limiting requests", recovery_fix_with_guide(f"The monitor will retry automatically. If rate limiting continues: {polling_interval_fix(True)}", INTERVALS_GUIDE_URL), True, safe_detail)
     if code in (6, 7) or (code is None and status == 404):
