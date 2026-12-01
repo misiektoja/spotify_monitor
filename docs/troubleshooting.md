@@ -101,12 +101,15 @@ Every failure is reported in the same three-part shape: what went wrong, a `To f
 | `sp_dc` cookie rejected or expired | The monitoring account signed out or Spotify rotated the session | [Spotify sp_dc Cookie](configuration.md#spotify-sp_dc-cookie) then rerun `--set-sp-dc` |
 | No friend activity appears | The selected backend omits the target or the target is not sharing activity with the monitoring account | Run `--doctor TARGET` to check [backend selection](configuration.md#friend-activity-backend) and [sharing](configuration.md#following-the-monitored-user) |
 | Scrobble health reports nothing | The Last.fm credentials or the recent-play authorization are missing | [Last.fm Scrobble Health](configuration.md#lastfm-scrobble-health) |
+| `Last.fm requires a Pro subscription on the account that owns the API key` | The Last.fm account that owns `LASTFM_API_KEY` has no Last.fm Pro subscription | Subscribe to [Last.fm Pro](configuration.md#lastfm-api-key) on that account |
+| `Last.fm rejected the configured API key` | The API key is missing, mistyped or suspended | Copy it from the [Last.fm API accounts page](https://www.last.fm/api/accounts), then run `spotify_monitor --set-lastfm-credentials` |
 | The run stops naming a file and a line number | A configuration line is not a plain `SETTING = value` assignment | [Configuration File](configuration.md#configuration-file) |
 | Emails never arrive | Incomplete SMTP settings | [SMTP Settings](configuration.md#smtp-settings) then run `spotify_monitor --send-test-email` |
 | Webhook alerts never arrive | Provider mismatch or a stale destination | [Webhook Settings](configuration.md#webhook-settings) then run `spotify_monitor --send-test-webhook` |
 | `spotify_monitor` is not found after installation | The shell has not picked up the new command | [Installation and Command Problems](#installation-and-command-problems) |
 | Escape sequences such as `[36m` printed as text or no colour at all | The terminal cannot display ANSI colour or colour was switched off | [Terminal Colours Look Wrong](#terminal-colours-look-wrong) |
 | `Spotify did not answer in time`, `Spotify could not be reached` or `Spotify is temporarily unavailable` | A network problem between this machine and Spotify or a Spotify outage | [Connection Problems](#connection-problems) |
+| `Last.fm did not answer in time`, `Last.fm could not be reached` or `Last.fm is temporarily unavailable` | A network problem between this machine and Last.fm or a Last.fm outage during scrobble health checks | [Connection Problems](#connection-problems) |
 | `This process ran out of file descriptors` | The operating system limit on open files was reached | [Too Many Open Files](#too-many-open-files) |
 
 A continuing outage produces a `* Monitoring degraded` reminder once an hour, even when the [liveness reminder](usage.md#liveness-reminder) is switched off. `* Monitoring recovered` marks recovery. Use `--verbose` to see the first failed check.
@@ -117,6 +120,8 @@ A continuing outage produces a `* Monitoring degraded` reminder once an hour, ev
 `Spotify did not answer in time` and `Spotify could not be reached` mean a check got no answer from Spotify. `Spotify is temporarily unavailable` means Spotify answered with a server error. The report names the interval after which the check is retried, so a short outage needs no action. A failure that lasts produces the hourly `Monitoring degraded` reminder and `Monitoring recovered` when it clears.
 
 If the failure continues, check the internet connection, DNS and any firewall or proxy between this machine and Spotify. `A secure connection to Spotify could not be established` is a TLS problem, see [TLS Verification](configuration.md#tls-verification). A server error that lasts is a Spotify outage, so wait for it to end.
+
+Scrobble health checks Spotify and Last.fm in turn. A failure on the Last.fm side names Last.fm in the same messages, for example `Last.fm could not be reached`.
 
 To confirm that Spotify is reachable from this machine, run:
 

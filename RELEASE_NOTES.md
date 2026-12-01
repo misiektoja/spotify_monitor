@@ -2,6 +2,18 @@
 
 This is a high-level summary of the most important changes.
 
+# Changes in 3.6.3 (01 Dec 2026)
+
+Version **3.6.3** reports failed Last.fm requests in scrobble health mode as **Last.fm** failures instead of Spotify failures and names the new **Last.fm Pro** requirement for API keys.
+
+**Features and improvements**:
+
+- **IMPROVE:** **Last.fm Pro notice** - From 1 December 2026 Last.fm accepts an API key only while the account that owns it has **Last.fm Pro**. `--setup-scrobble-health` and `--set-lastfm-credentials` say so when they ask for the key
+
+**Bug fixes**:
+
+- **BUGFIX:** **Last.fm failures no longer blamed on Spotify** - In scrobble health mode a failed Last.fm request was reported as a Spotify problem, for example `Spotify rejected the authenticated request` when Last.fm required Pro and `Spotify is temporarily unavailable` during a Last.fm outage. Console messages, email and webhook alerts and Doctor now name **Last.fm** and give a matching fix for a missing Pro subscription, a rejected or suspended API key, an unknown or private profile, rate limiting, timeouts and Last.fm outages
+
 # Changes in 3.6.2 (22 Nov 2026)
 
 Version **3.6.2** adds official support for **Python 3.15** and moves the Docker images to **Python 3.14**.
