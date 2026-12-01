@@ -1369,7 +1369,7 @@
 <p>Scrobble health checks whether completed plays from one Spotify account appear on one Last.fm profile. It uses Spotify's official recently-played endpoint rather than Friend Activity or <code>SP_DC_COOKIE</code>. It does not need a second Spotify account. It needs:</p>
 <ol>
 <li>A Last.fm profile from <code>LASTFM_USERNAME</code> or <code>--lastfm-username</code></li>
-<li>A read-only Last.fm API key from <code>LASTFM_API_KEY</code> or <code>--lastfm-api-key</code></li>
+<li>A read-only Last.fm API key from <code>LASTFM_API_KEY</code> or <code>--lastfm-api-key</code>. From 1 December 2026 the Last.fm account that owns the key needs <a href="#lastfm-api-key">Last.fm Pro</a></li>
 <li>A user-owned Spotify Developer app Client ID from <code>SPOTIFY_SCROBBLE_CLIENT_ID</code> or <code>--scrobble-client-id</code></li>
 <li>A PKCE refresh token from <code>SPOTIFY_SCROBBLE_REFRESH_TOKEN</code> or <code>--scrobble-refresh-token</code></li>
 </ol>
@@ -1378,6 +1378,10 @@
 </code></pre></div>
 <p>Before hidden API-key entry, the wizard shows the <a href="https://www.last.fm/api/accounts">Last.fm API accounts page</a> where you can create or view a key. Its comparison interval and dead-period prompts show both seconds and a compact duration. Enter seconds directly or add <code>s</code> for seconds, <code>m</code> for minutes, <code>h</code> for hours or <code>d</code> for days. Examples include <code>120</code>, <code>120s</code>, <code>2m</code>, <code>1h</code> and <code>1d</code>.</p>
 <p>For Friend Activity monitoring use the regular <code>spotify_monitor --setup</code> wizard instead.</p>
+<p><a id="lastfm-api-key"></a></p>
+<blockquote>
+<p><strong>Last.fm Pro is required from 1 December 2026:</strong> Last.fm <a href="https://support.last.fm/t/api-keys-will-require-pro-from-1st-december/121030">announced</a> that an API key only works while the account that owns it has a <a href="https://www.last.fm/pro">Last.fm Pro</a> subscription. Without Pro every check fails with <code>Last.fm requires a Pro subscription on the account that owns the API key</code>.</p>
+</blockquote>
 <p>To enter or replace only the Last.fm API key safely, run:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a>spotify_monitor<span class="w"> </span>--set-lastfm-credentials
 </code></pre></div>

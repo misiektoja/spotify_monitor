@@ -874,6 +874,16 @@
 <td><a href="../configuration/#lastfm-scrobble-health">Last.fm Scrobble Health</a></td>
 </tr>
 <tr>
+<td><code>Last.fm requires a Pro subscription on the account that owns the API key</code></td>
+<td>The Last.fm account that owns <code>LASTFM_API_KEY</code> has no Last.fm Pro subscription</td>
+<td>Subscribe to <a href="../configuration/#lastfm-api-key">Last.fm Pro</a> on that account</td>
+</tr>
+<tr>
+<td><code>Last.fm rejected the configured API key</code></td>
+<td>The API key is missing, mistyped or suspended</td>
+<td>Copy it from the <a href="https://www.last.fm/api/accounts">Last.fm API accounts page</a>, then run <code>spotify_monitor --set-lastfm-credentials</code></td>
+</tr>
+<tr>
 <td>The run stops naming a file and a line number</td>
 <td>A configuration line is not a plain <code>SETTING = value</code> assignment</td>
 <td><a href="../configuration/#configuration-file">Configuration File</a></td>
@@ -904,6 +914,11 @@
 <td><a href="#connection-problems">Connection Problems</a></td>
 </tr>
 <tr>
+<td><code>Last.fm did not answer in time</code>, <code>Last.fm could not be reached</code> or <code>Last.fm is temporarily unavailable</code></td>
+<td>A network problem between this machine and Last.fm or a Last.fm outage during scrobble health checks</td>
+<td><a href="#connection-problems">Connection Problems</a></td>
+</tr>
+<tr>
 <td><code>This process ran out of file descriptors</code></td>
 <td>The operating system limit on open files was reached</td>
 <td><a href="#too-many-open-files">Too Many Open Files</a></td>
@@ -915,6 +930,7 @@
 <h2 id="connection-problems">Connection Problems<a class="headerlink" href="#connection-problems" title="Permanent link">&para;</a></h2>
 <p><code>Spotify did not answer in time</code> and <code>Spotify could not be reached</code> mean a check got no answer from Spotify. <code>Spotify is temporarily unavailable</code> means Spotify answered with a server error. The report names the interval after which the check is retried, so a short outage needs no action. A failure that lasts produces the hourly <code>Monitoring degraded</code> reminder and <code>Monitoring recovered</code> when it clears.</p>
 <p>If the failure continues, check the internet connection, DNS and any firewall or proxy between this machine and Spotify. <code>A secure connection to Spotify could not be established</code> is a TLS problem, see <a href="../configuration/#tls-verification">TLS Verification</a>. A server error that lasts is a Spotify outage, so wait for it to end.</p>
+<p>Scrobble health checks Spotify and Last.fm in turn. A failure on the Last.fm side names Last.fm in the same messages, for example <code>Last.fm could not be reached</code>.</p>
 <p>To confirm that Spotify is reachable from this machine, run:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a>spotify_monitor<span class="w"> </span>--doctor
 </code></pre></div>
