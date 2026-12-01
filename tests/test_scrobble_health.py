@@ -300,19 +300,19 @@ def test_lastfm_pro_required_is_reported_as_a_lastfm_failure():
 
     assert advice.code == "lastfm.pro_required"
     assert advice.summary == "Last.fm requires a Pro subscription on the account that owns the API key"
-    assert "Last.fm Pro" in advice.fix
-    assert "--set-lastfm-credentials" in advice.fix
+    assert "Subscribe to Last.fm Pro" in advice.fix
     assert advice.retryable is False
     assert "Pro Required" in advice.detail
     assert "private-api-key" not in advice.detail
 
 
-# A rejected API key can mean its owner has no Pro subscription
-def test_lastfm_rejected_api_key_fix_names_the_pro_requirement():
+# A rejected API key points to where it can be copied again, since a missing Pro subscription is error 33
+def test_lastfm_rejected_api_key_fix_points_to_the_api_accounts_page():
     advice = lastfm_failure_advice(lastfm_response(403, '{"message":"Invalid API key - You must be granted a valid key by last.fm","error":10}'))
 
-    assert "Last.fm Pro" in advice.fix
+    assert monitor.LASTFM_API_ACCOUNTS_URL in advice.fix
     assert "--set-lastfm-credentials" in advice.fix
+    assert "Pro" not in advice.fix
 
 
 # Every Last.fm failure names Last.fm or the Last.fm profile, never Spotify
