@@ -2,7 +2,7 @@
 
 This is a high-level summary of the most important changes.
 
-# Changes in 3.6.3 (TBD)
+# Changes in 3.6.3 (01 Dec 2026)
 
 Version **3.6.3** reports failed Last.fm requests in scrobble health mode as **Last.fm** failures instead of Spotify failures and names the new **Last.fm Pro** requirement for API keys.
 
