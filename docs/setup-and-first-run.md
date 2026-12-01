@@ -82,7 +82,7 @@ Use the focused setup wizard to configure independent console, email or webhook 
 spotify_monitor --setup-scrobble-health
 ```
 
-The setup wizard asks for the Last.fm username and API key, links to [Last.fm API account management](https://www.last.fm/api/accounts) and guides you through a user-owned app in the [Spotify Developer Dashboard](https://developer.spotify.com/dashboard).
+The setup wizard asks for the Last.fm username and API key, links to [Last.fm API account management](https://www.last.fm/api/accounts) and guides you through a user-owned app in the [Spotify Developer Dashboard](https://developer.spotify.com/dashboard). From 1 December 2026 the Last.fm account that owns the API key needs [Last.fm Pro](configuration.md#lastfm-api-key).
 
 The Spotify app owner needs Spotify Premium in Development Mode. Create or open an app, add the recommended `http://127.0.0.1:8888/callback` redirect URI, select Web API in the API/SDKs section and save the app before copying its Client ID. The wizard uses this redirect automatically instead of asking you to choose one. A Client Secret is not needed. Spotify Monitor requests only `user-read-recently-played` through PKCE. Authorize the Spotify account whose completed plays should be checked.
 

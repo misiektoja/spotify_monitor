@@ -173,7 +173,7 @@ People who rarely visit the website can therefore continue listening without kno
 Scrobble health checks whether completed plays from one Spotify account appear on one Last.fm profile. It uses Spotify's official recently-played endpoint rather than Friend Activity or `SP_DC_COOKIE`. It does not need a second Spotify account. It needs:
 
 1. A Last.fm profile from `LASTFM_USERNAME` or `--lastfm-username`
-2. A read-only Last.fm API key from `LASTFM_API_KEY` or `--lastfm-api-key`
+2. A read-only Last.fm API key from `LASTFM_API_KEY` or `--lastfm-api-key`. From 1 December 2026 the Last.fm account that owns the key needs [Last.fm Pro](#lastfm-api-key)
 3. A user-owned Spotify Developer app Client ID from `SPOTIFY_SCROBBLE_CLIENT_ID` or `--scrobble-client-id`
 4. A PKCE refresh token from `SPOTIFY_SCROBBLE_REFRESH_TOKEN` or `--scrobble-refresh-token`
 
@@ -186,6 +186,9 @@ spotify_monitor --setup-scrobble-health
 Before hidden API-key entry, the wizard shows the [Last.fm API accounts page](https://www.last.fm/api/accounts) where you can create or view a key. Its comparison interval and dead-period prompts show both seconds and a compact duration. Enter seconds directly or add `s` for seconds, `m` for minutes, `h` for hours or `d` for days. Examples include `120`, `120s`, `2m`, `1h` and `1d`.
 
 For Friend Activity monitoring use the regular `spotify_monitor --setup` wizard instead.
+
+<a id="lastfm-api-key"></a>
+> **Last.fm Pro is required from 1 December 2026:** Last.fm [announced](https://support.last.fm/t/api-keys-will-require-pro-from-1st-december/121030) that an API key only works while the account that owns it has a [Last.fm Pro](https://www.last.fm/pro) subscription. Scrobble health uses your own key, so that account is yours. The checked Last.fm profile does not need Pro. Without Pro every check fails with `Last.fm requires a Pro subscription on the account that owns the API key`.
 
 To enter or replace only the Last.fm API key safely, run:
 
