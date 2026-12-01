@@ -83,6 +83,7 @@ def test_set_lastfm_credentials_updates_only_api_key(monkeypatch, capsys):
         assert dotenv_values(destination, interpolate=False) == {"UNRELATED": "stay", "LASTFM_API_KEY": secret}
         assert secret not in output
         assert monitor.LASTFM_API_ACCOUNTS_URL in output
+        assert "Last.fm requires a Pro subscription on the account that owns the API key" in output
         assert "--monitor-mode scrobble_health --doctor" in output
         assert "--monitor-mode scrobble_health" in output
         replace.assert_called_once()

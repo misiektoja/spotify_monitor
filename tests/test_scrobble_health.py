@@ -636,7 +636,7 @@ def test_scrobble_health_setup_guides_lastfm_api_key_entry(monkeypatch, capsys):
     monkeypatch.setattr(monitor, "_wizard_ask_yes_no", lambda question, default=True: True)
     monkeypatch.setattr(monitor, "spotify_authorize_scrobble_health", authorize)
     monitor._wizard_collect_scrobble_health_auth_section(state, "manual")
-    assert guidance_before_prompt == [f"\nCreate or view your Last.fm API account: {monitor.LASTFM_API_ACCOUNTS_URL}\n"]
+    assert guidance_before_prompt == [f"\nCreate or view your Last.fm API account: {monitor.LASTFM_API_ACCOUNTS_URL}\n{monitor.LASTFM_PRO_NOTICE}.\n"]
     secret_prompt.assert_called_once_with("Last.fm API key")
     assert text_questions == ["Spotify app Client ID"]
     assert authorize.call_args.args[:2] == ("a" * 32, redirect_uri)
