@@ -188,7 +188,7 @@ Before hidden API-key entry, the wizard shows the [Last.fm API accounts page](ht
 For Friend Activity monitoring use the regular `spotify_monitor --setup` wizard instead.
 
 <a id="lastfm-api-key"></a>
-> **Last.fm Pro is required from 1 December 2026:** Last.fm [announced](https://support.last.fm/t/api-keys-will-require-pro-from-1st-december/121030) that an API key only works while the account that owns it has a [Last.fm Pro](https://www.last.fm/pro) subscription. Scrobble health uses your own key, so that account is yours. The checked Last.fm profile does not need Pro. Without Pro every check fails with `Last.fm requires a Pro subscription on the account that owns the API key`.
+> **Last.fm Pro is required from 1 December 2026:** Last.fm [announced](https://support.last.fm/t/api-keys-will-require-pro-from-1st-december/121030) that an API key only works while the account that owns it has a [Last.fm Pro](https://www.last.fm/pro) subscription. Without Pro every check fails with `Last.fm requires a Pro subscription on the account that owns the API key`.
 
 To enter or replace only the Last.fm API key safely, run:
 
