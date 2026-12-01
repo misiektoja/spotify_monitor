@@ -1191,6 +1191,8 @@ SPOTIFY_SCROBBLE_RECENT_URL = "https://api.spotify.com/v1/me/player/recently-pla
 SPOTIFY_SCROBBLE_ME_URL = "https://api.spotify.com/v1/me"
 SPOTIFY_SCROBBLE_SCOPE = "user-read-recently-played"
 LASTFM_API_ACCOUNTS_URL = "https://www.last.fm/api/accounts"
+# Shown wherever the Last.fm API key is requested
+LASTFM_PRO_NOTICE = "From 1 December 2026 Last.fm requires a Pro subscription on the account that owns the API key"
 CONTAINER_PLAYBACK_WARNING = "Host Spotify auto-play is unavailable by default inside the container because the container cannot control the Spotify client running on the host. Run Spotify Monitor locally if you need TRACK_SONGS or --track-in-spotify."
 
 STARTUP_BANNER = r"""
@@ -3663,6 +3665,7 @@ def run_set_lastfm_credentials(env_file=None, interactive=None, input_func=None,
             raise RecoveryError(secret_replacement_declined_advice("Last.fm API key", "--set-lastfm-credentials", SECRETS_GUIDE_URL))
     hidden_prompt = getpass.getpass if getpass_func is None else getpass_func
     print(colorize_links(f"* Create or view your Last.fm API account: {LASTFM_API_ACCOUNTS_URL}"))
+    print(f"* {LASTFM_PRO_NOTICE}")
     try:
         api_key = read_secret_privately(hidden_prompt, "Enter the Last.fm API key privately: ").strip()
     except (EOFError, KeyboardInterrupt):
@@ -12504,6 +12507,7 @@ def _wizard_collect_scrobble_health_auth_section(state: ScrobbleHealthSetupState
     existing_api_key = _wizard_existing_secret("LASTFM_API_KEY", state.env_path, secret_updates=state.secret_updates)
     if not existing_api_key or _wizard_ask_yes_no("Replace the existing Last.fm API key?", default=False):
         print(colorize_links(f"\nCreate or view your Last.fm API account: {LASTFM_API_ACCOUNTS_URL}"))
+        print(f"{LASTFM_PRO_NOTICE}.")
         api_key = _wizard_ask_secret("Last.fm API key")
         while not api_key and _wizard_offer_retry("Last.fm API key", "Scrobble health checks stay off until one is set"):
             api_key = _wizard_ask_secret("Last.fm API key")
