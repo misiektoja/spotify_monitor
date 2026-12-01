@@ -8,7 +8,7 @@ Version **3.6.3** reports failed Last.fm requests in scrobble health mode as **L
 
 **Features and improvements**:
 
-- **IMPROVE:** **Last.fm Pro notice** - From 1 December 2026 Last.fm accepts an API key only while the account that owns it has **Last.fm Pro**. `--setup-scrobble-health` and `--set-lastfm-credentials` say so when they ask for the key. The checked Last.fm profile does not need Pro
+- **IMPROVE:** **Last.fm Pro notice** - From 1 December 2026 Last.fm accepts an API key only while the account that owns it has **Last.fm Pro**. `--setup-scrobble-health` and `--set-lastfm-credentials` say so when they ask for the key
 
 **Bug fixes**:
 
