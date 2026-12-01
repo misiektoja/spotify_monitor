@@ -268,6 +268,128 @@ def test_lastfm_get_recent_scrobbles_ignores_now_playing():
     assert [(scrobble.artist, scrobble.track, scrobble.played_at) for scrobble in scrobbles] == [("Artist", "Completed", 1000.0)]
 
 
+# The answer Last.fm sends with HTTP 403 when the API key owner has no Pro subscription
+LASTFM_PRO_REQUIRED_BODY = '{"message":"Pro Required - The owner of this API key must have an active Pro subscription to call this method","error":33}'
+
+
+# Builds a real HTTP response so status handling runs as it does against the Last.fm API
+def lastfm_response(status_code, body, content_type="application/json"):
+    response = monitor.req.Response()
+    response.status_code = status_code
+    response._content = body.encode("utf-8")
+    response.headers["Content-Type"] = content_type
+    response.url = "https://ws.audioscrobbler.com/2.0/?method=user.getRecentTracks&api_key=private-api-key"
+    return response
+
+
+# Returns the advice for one recent-scrobbles request that gets the given answer or raises the given error
+def lastfm_failure_advice(answer):
+    session = Mock()
+    if isinstance(answer, BaseException):
+        session.get.side_effect = answer
+    else:
+        session.get.return_value = answer
+    with pytest.raises(Exception) as error:
+        monitor.lastfm_get_recent_scrobbles("lastfm-user", "private-api-key", session)
+    return monitor.classify_recovery_error(error.value, "scrobble_health", detail=f"Scrobble health check failed: {monitor.sanitize_error_text(error.value)}")
+
+
+# Pro Required answer
+def test_lastfm_pro_required_is_reported_as_a_lastfm_failure():
+    advice = lastfm_failure_advice(lastfm_response(403, LASTFM_PRO_REQUIRED_BODY))
+
+    assert advice.code == "lastfm.pro_required"
+    assert advice.summary == "Last.fm requires a Pro subscription on the account that owns the API key"
+    assert "Last.fm Pro" in advice.fix
+    assert "--set-lastfm-credentials" in advice.fix
+    assert advice.retryable is False
+    assert "Pro Required" in advice.detail
+    assert "private-api-key" not in advice.detail
+
+
+# A rejected API key can mean its owner has no Pro subscription
+def test_lastfm_rejected_api_key_fix_names_the_pro_requirement():
+    advice = lastfm_failure_advice(lastfm_response(403, '{"message":"Invalid API key - You must be granted a valid key by last.fm","error":10}'))
+
+    assert "Last.fm Pro" in advice.fix
+    assert "--set-lastfm-credentials" in advice.fix
+
+
+# Every Last.fm failure names Last.fm or the Last.fm profile, never Spotify
+@pytest.mark.parametrize(("answer", "code", "summary"), [
+    (lastfm_response(403, '{"message":"Invalid API key - You must be granted a valid key by last.fm","error":10}'), "auth.api_key_invalid", "Last.fm rejected the configured API key"),
+    (lastfm_response(403, '{"message":"Suspended API key - Access for your account has been suspended, please contact Last.fm","error":26}'), "auth.api_key_invalid", "Last.fm rejected the configured API key"),
+    (lastfm_response(429, '{"message":"Rate Limit Exceeded - Your IP has made too many requests in a short period","error":29}'), "lastfm.rate_limited", "Last.fm is rate limiting requests"),
+    (lastfm_response(429, "Too Many Requests", "text/plain"), "lastfm.rate_limited", "Last.fm is rate limiting requests"),
+    (lastfm_response(404, '{"message":"User not found","error":6}'), "target.not_found", "Last.fm has no user with that name"),
+    (lastfm_response(403, '{"message":"Login: User required to be logged in","error":17}'), "target.not_visible", "The Last.fm profile hides its recent listening information"),
+    (lastfm_response(500, '{"message":"Operation failed - Most likely the backend service failed. Please try again.","error":8}'), "lastfm.unavailable", "Last.fm is temporarily unavailable"),
+    (lastfm_response(503, "<html>Service Unavailable</html>", "text/html"), "lastfm.unavailable", "Last.fm is temporarily unavailable"),
+    (lastfm_response(200, "<html>Maintenance</html>", "text/html"), "lastfm.unavailable", "Last.fm returned an unexpected response"),
+    (lastfm_response(400, '{"message":"Something new","error":99}'), "unknown", "Last.fm rejected the request with error 99: Something new"),
+    (lastfm_response(403, "Forbidden", "text/plain"), "unknown", "Last.fm rejected the request with HTTP 403"),
+    (monitor.req.ReadTimeout("Read timed out"), "network.timeout", "Last.fm did not answer in time"),
+    (monitor.req.ConnectionError("Max retries exceeded with url: /2.0/ (Caused by NameResolutionError)"), "network.unavailable", "Last.fm could not be reached"),
+    (monitor.req.exceptions.SSLError("certificate verify failed"), "network.unavailable", "A secure connection to Last.fm could not be established"),
+])
+def test_lastfm_failures_are_not_reported_as_spotify_failures(answer, code, summary):
+    advice = lastfm_failure_advice(answer)
+
+    assert (advice.code, advice.summary) == (code, summary)
+    assert "Spotify" not in advice.summary
+    assert "private-api-key" not in advice.detail
+
+
+# Pro Required during monitoring, in the console and the alert subject
+def test_scrobble_health_monitor_reports_lastfm_pro_required_as_lastfm(monkeypatch, capsys, configured_alert_channels):
+    session = Mock()
+    session.get.return_value = lastfm_response(403, LASTFM_PRO_REQUIRED_BODY)
+    delivery_mock = Mock(return_value=(True, False))
+    monkeypatch.setattr(monitor, "SCROBBLE_HEALTH_SESSION", session)
+    monkeypatch.setattr(monitor, "LASTFM_API_KEY", "private-api-key")
+    monkeypatch.setattr(monitor, "load_scrobble_health_state", lambda path: {})
+    monkeypatch.setattr(monitor, "spotify_get_scrobble_account", lambda *args, **kwargs: ("spotify-user", ""))
+    monkeypatch.setattr(monitor, "spotify_get_recent_plays", lambda: [])
+    monkeypatch.setattr(monitor, "send_notification_channels", delivery_mock)
+    monkeypatch.setattr(monitor, "ERROR_NOTIFICATION", True)
+    monkeypatch.setattr(monitor, "webhook_event_enabled", lambda event: False)
+    monkeypatch.setattr(monitor.time, "sleep", Mock(side_effect=KeyboardInterrupt))
+
+    with pytest.raises(KeyboardInterrupt):
+        monitor.spotify_monitor_scrobble_health("lastfm-user", Path("state.json"))
+
+    output = capsys.readouterr().out
+    assert "* Error: Last.fm requires a Pro subscription on the account that owns the API key" in output
+    assert "Spotify rejected" not in output
+    assert delivery_mock.call_args.args[1] == "Spotify Monitor (Spotify-to-Last.fm scrobble health) error: Last.fm requires a Pro subscription on the account that owns the API key (spotify: spotify-user, last.fm: lastfm-user)"
+
+
+# Pro Required in focused Doctor
+def test_scrobble_health_doctor_reports_lastfm_pro_required_as_lastfm(monkeypatch, capsys):
+    session = Mock()
+    session.get.return_value = lastfm_response(403, LASTFM_PRO_REQUIRED_BODY)
+    monkeypatch.setattr(monitor, "SCROBBLE_HEALTH_SESSION", session)
+    monkeypatch.setattr(monitor, "SPOTIFY_SCROBBLE_CLIENT_ID", "a" * 32)
+    monkeypatch.setattr(monitor, "SPOTIFY_SCROBBLE_REDIRECT_URI", "http://127.0.0.1:8888/callback")
+    monkeypatch.setattr(monitor, "SPOTIFY_SCROBBLE_REFRESH_TOKEN", "private-refresh-token")
+    monkeypatch.setattr(monitor, "LASTFM_API_KEY", "private-api-key")
+    monkeypatch.setattr(monitor, "doctor_check_environment", lambda: [])
+    monkeypatch.setattr(monitor, "doctor_check_configuration", lambda config_path=None, env_path=None, startup_checks=(), target_value=None, lastfm_username=None: [])
+    monkeypatch.setattr(monitor, "doctor_check_notifications", lambda: [])
+    monkeypatch.setattr(monitor, "doctor_check_webhook_notifications", lambda: [])
+    monkeypatch.setattr(monitor, "spotify_get_recent_plays", lambda: [])
+    monkeypatch.setattr(monitor, "_doctor_offer_notification_tests", lambda report: [])
+
+    assert monitor.run_scrobble_health_doctor("lastfm-user") == 1
+
+    output = capsys.readouterr().out
+    assert "Last.fm recent-track access failed" in output
+    assert "Pro Required" in output
+    assert "Last.fm Pro" in output
+    assert "Refresh the configured credentials" not in output
+    assert "private-api-key" not in output
+
+
 # Confirms the focused wizard persists scrobble mode and its conservative defaults
 def test_scrobble_health_setup_wizard_writes_mode(monkeypatch, capsys):
     config_path = PROJECT_ROOT / "local" / f"test-scrobble-health-setup-{os.getpid()}.conf"
