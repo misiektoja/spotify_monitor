@@ -55,7 +55,7 @@ def test_http_status_classification_is_context_sensitive(status, context, code):
     assert monitor.classify_recovery_error(make_http_error(status), context).code == code
 
 
-# Verifies restricted legacy metadata points Development Mode app owners to Premium first
+# Verifies restricted legacy metadata points Personal tier app owners to Premium first
 def test_legacy_metadata_recovery_mentions_app_owner_premium():
     advice = monitor.classify_recovery_error(make_http_error(403), "metadata")
     assert "owner has active Spotify Premium" in advice.fix
