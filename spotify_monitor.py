@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Author: Michal Szymanski <misiektoja-github@rm-rf.ninja>
-v3.6.3
+v3.6.4
 
 Tool implementing real-time tracking of Spotify friends music activity:
 https://github.com/misiektoja/spotify_monitor/
@@ -20,7 +20,7 @@ pycookiecheat (optional, used for Chrome, Brave and Chromium cookie import)
 colorama (optional, for better colours on Windows terminals)
 """
 
-VERSION = "3.6.3"
+VERSION = "3.6.4"
 
 # ---------------------------
 # CONFIGURATION SECTION START
@@ -69,7 +69,7 @@ SP_DC_COOKIE = "your_sp_dc_cookie_value"
 # ----------------------------
 
 # These settings enable the legacy Web API path for track and playlist metadata
-# Spotify requires the owner of every Development Mode app to keep an active Premium subscription
+# Spotify requires the owner of every Personal tier app to keep an active Premium subscription
 # Do not create a new Spotify app only for this tool because the web-player backend already provides the required metadata
 # Configure these values only for an app whose owner has Premium and that you have verified still supports the legacy endpoints
 # Restricted or incomplete apps fall back automatically to the anonymous Spotify web-player backend
@@ -326,6 +326,10 @@ SPOTIFY_DISAPPEARED_CHECK_INTERVAL = 180  # 3 minutes
 # Settings for both backends
 # ============================
 
+# Longest wait after the user was last seen before reporting a disappearance shared by at least two other friends; in seconds
+# Spotify sometimes drops several users at once for a minute or two. Set to 0 to report such disappearances at once
+FRIEND_ACTIVITY_GLITCH_HOLD = 300  # 5 minutes
+
 # How many recently listened songs to display in the inactive notification email
 # Set to 0 to disable the recently listened songs list
 INACTIVE_EMAIL_RECENT_SONGS_COUNT = 10
@@ -366,10 +370,10 @@ LASTFM_API_KEY = ""
 
 # Client ID from an app created in the Spotify Developer Dashboard
 # The app must allow the redirect URI below and authorize user-read-recently-played through PKCE
-# The app owner needs Spotify Premium in Development Mode
+# The app owner needs Spotify Premium on the Personal tier
 # Dashboard: https://developer.spotify.com/dashboard
-# App creation guide: https://developer.spotify.com/documentation/web-api/concepts/apps
-# PKCE guide: https://developer.spotify.com/documentation/web-api/tutorials/code-pkce-flow
+# App creation guide: https://developer.spotify.com/personal/documentation/web-api/concepts/apps
+# PKCE guide: https://developer.spotify.com/personal/documentation/web-api/concepts/authorization-code-pkce-flow
 # Easiest setup and reauthorization: run --setup-scrobble-health or --authorize-scrobble-health
 # Can also be set using --scrobble-client-id
 SPOTIFY_SCROBBLE_CLIENT_ID = ""
@@ -904,6 +908,7 @@ SPOTIFY_ERROR_INTERVAL = 0
 SPOTIFY_INACTIVITY_CHECK = 0
 REMOVED_DISAPPEARED_COUNTER = 0
 SPOTIFY_DISAPPEARED_CHECK_INTERVAL = 0
+FRIEND_ACTIVITY_GLITCH_HOLD = 0
 INACTIVE_EMAIL_RECENT_SONGS_COUNT = 0
 PLAYED_FOR_DURATION_TOLERANCE = 0
 DETECT_CROSSFADED_SONGS = False
@@ -1060,6 +1065,9 @@ LIVE_STORM_SAMPLES = 2
 # Absence after which the live backend prints the follow and sharing advice, long enough to outlast a private session
 LIVE_ABSENCE_ADVICE_AFTER = 6 * 3600
 
+# Other friends that must leave the activity response along with the target for the absence to count as a feed glitch
+FRIEND_ACTIVITY_GLITCH_MIN_MISSING = 2
+
 # Short-lived profile and context metadata avoids extra requests on every track change
 SP_ACTIVITY_METADATA_CACHE: dict = {}
 
@@ -1182,9 +1190,9 @@ LASTFM_API_KEY_GUIDE_URL = DOCS_BASE_URL + "/configuration/#lastfm-api-key"
 SCROBBLE_HEALTH_GUIDE_URL = DOCS_BASE_URL + "/configuration/#lastfm-scrobble-health"
 SPOTIFY_WEB_LOGIN_URL = "https://open.spotify.com/"
 SPOTIFY_DEVELOPER_DASHBOARD_URL = "https://developer.spotify.com/dashboard"
-SPOTIFY_APPS_GUIDE_URL = "https://developer.spotify.com/documentation/web-api/concepts/apps"
-SPOTIFY_PKCE_GUIDE_URL = "https://developer.spotify.com/documentation/web-api/tutorials/code-pkce-flow"
-SPOTIFY_QUOTA_GUIDE_URL = "https://developer.spotify.com/documentation/web-api/concepts/quota-modes"
+SPOTIFY_APPS_GUIDE_URL = "https://developer.spotify.com/personal/documentation/web-api/concepts/apps"
+SPOTIFY_PKCE_GUIDE_URL = "https://developer.spotify.com/personal/documentation/web-api/concepts/authorization-code-pkce-flow"
+SPOTIFY_QUOTA_GUIDE_URL = "https://developer.spotify.com/personal/documentation/web-api/concepts/rate-limits-personal"
 SPOTIFY_SCROBBLE_AUTHORIZE_URL = "https://accounts.spotify.com/authorize"
 SPOTIFY_SCROBBLE_TOKEN_URL = "https://accounts.spotify.com/api/token"
 SPOTIFY_SCROBBLE_RECENT_URL = "https://api.spotify.com/v1/me/player/recently-played"
@@ -1810,7 +1818,7 @@ def classify_recovery_error(error: Any = None, context: str = "runtime", detail:
         return classify_lastfm_error(error, safe_detail)
     if isinstance(error, SpotifyQuotaExceededError):
         wait_text = f" Spotify requested a wait of {display_time(error.retry_after)}." if error.retry_after is not None else ""
-        fix = f"Wait for the user-owned Spotify app quota to recover.{wait_text} If this repeats: {polling_interval_fix(True)}. Development Mode quota is shared across apps owned by the same developer account"
+        fix = f"Wait for the user-owned Spotify app quota to recover.{wait_text} If this repeats: {polling_interval_fix(True)}. Personal tier quota is shared across apps owned by the same developer account"
         return make_recovery_advice("spotify.quota_exceeded", "Spotify recent-play application quota is exhausted", recovery_fix_with_guide(fix, SPOTIFY_QUOTA_GUIDE_URL), True, safe_detail)
     if isinstance(error, SpotifyScrobbleAuthorizationError):
         if context == "authorize_scrobble_health":
@@ -1968,7 +1976,7 @@ def classify_recovery_error(error: Any = None, context: str = "runtime", detail:
             return make_recovery_advice("auth.client_invalid", "Spotify rejected the client credentials", recovery_fix_with_guide("Re-export the Spotify Desktop Client login request", CLIENT_GUIDE_URL), False, safe_detail)
         return make_recovery_advice("auth.rejected", "Spotify rejected authentication", recovery_fix_with_guide("Refresh the configured credentials then run --doctor", DOCTOR_GUIDE_URL), False, safe_detail)
     if status == 403 and context == "metadata":
-        return make_recovery_advice("spotify.unavailable", "The legacy Spotify metadata path is restricted", recovery_fix_with_guide("For a Development Mode app confirm its owner has active Spotify Premium. If Premium is inactive or legacy access remains restricted remove the optional OAuth credentials and use the automatic web-player fallback", OAUTH_GUIDE_URL), False, safe_detail)
+        return make_recovery_advice("spotify.unavailable", "The legacy Spotify metadata path is restricted", recovery_fix_with_guide("For a Personal tier app confirm its owner has active Spotify Premium. If Premium is inactive or legacy access remains restricted remove the optional OAuth credentials and use the automatic web-player fallback", OAUTH_GUIDE_URL), False, safe_detail)
     if status == 403:
         if context.startswith("cookie"):
             return make_recovery_advice("auth.rejected", "Spotify rejected the authenticated cookie request", recovery_fix_with_guide(cookie_auth_recovery_fix(), cookie_auth_recovery_guide_url()), False, safe_detail)
@@ -3693,7 +3701,7 @@ def run_set_lastfm_credentials(env_file=None, interactive=None, input_func=None,
 def print_spotify_scrobble_app_guidance(redirect_uri: str) -> None:
     print("\nSpotify recent-play app\n")
     print("Scrobble health needs a Spotify app owned by you so its API quota is not shared with every Spotify Monitor user.")
-    print("The Spotify account that owns a Development Mode app must have Premium.")
+    print("The Spotify account that owns a Personal tier app must have Premium.")
     print(colorize_links(f"\n1. Open the Spotify Developer Dashboard: {SPOTIFY_DEVELOPER_DASHBOARD_URL}"))
     print("2. Create an app or open an existing app.")
     print(f"3. Add this exact Redirect URI in the app settings: {redirect_uri}")
@@ -8818,6 +8826,16 @@ def spotify_get_friend_info(friend_activity, uri):
     return False, {}
 
 
+# Returns the IDs of the users listed in one Friend Activity response
+def activity_friend_ids(friend_activity) -> set[str]:
+    ids: set[str] = set()
+    for friend in friend_activity.get("friends", []):
+        uri = (friend.get("user") or {}).get("uri")
+        if isinstance(uri, str) and uri.startswith("spotify:user:"):
+            ids.add(uri.split("spotify:user:", 1)[1])
+    return ids
+
+
 # Returns True when complete non-placeholder OAuth app credentials are configured
 def spotify_has_oauth_app_credentials():
     return not any([not SP_APP_CLIENT_ID, SP_APP_CLIENT_ID == "your_spotify_app_client_id", not SP_APP_CLIENT_SECRET, SP_APP_CLIENT_SECRET == "your_spotify_app_client_secret"])
@@ -9983,7 +10001,7 @@ def runtime_boolean_errors() -> List[str]:
 def runtime_configuration_errors() -> List[str]:
     errors: List[str] = []
     positive_numbers = (("SPOTIFY_LIVE_CHECK_INTERVAL", SPOTIFY_LIVE_CHECK_INTERVAL), ("SPOTIFY_LIVE_ACTIVE_CHECK_INTERVAL", SPOTIFY_LIVE_ACTIVE_CHECK_INTERVAL), ("SPOTIFY_LIVE_ERROR_INTERVAL", SPOTIFY_LIVE_ERROR_INTERVAL), ("SPOTIFY_LIVE_INACTIVITY_CHECK", SPOTIFY_LIVE_INACTIVITY_CHECK), ("SPOTIFY_CHECK_INTERVAL", SPOTIFY_CHECK_INTERVAL), ("SPOTIFY_ERROR_INTERVAL", SPOTIFY_ERROR_INTERVAL), ("SPOTIFY_INACTIVITY_CHECK", SPOTIFY_INACTIVITY_CHECK), ("SPOTIFY_DISAPPEARED_CHECK_INTERVAL", SPOTIFY_DISAPPEARED_CHECK_INTERVAL), ("SPOTIFY_LIVE_DISAPPEARED_CHECK_INTERVAL", SPOTIFY_LIVE_DISAPPEARED_CHECK_INTERVAL), ("SCROBBLE_HEALTH_CHECK_INTERVAL", SCROBBLE_HEALTH_CHECK_INTERVAL), ("SCROBBLE_HEALTH_DEAD_PERIOD", SCROBBLE_HEALTH_DEAD_PERIOD), ("SCROBBLE_HEALTH_MATCH_WINDOW", SCROBBLE_HEALTH_MATCH_WINDOW), ("SCROBBLE_HEALTH_LOOKBACK", SCROBBLE_HEALTH_LOOKBACK), ("CHECK_INTERNET_TIMEOUT", CHECK_INTERNET_TIMEOUT), ("TOKEN_RETRY_TIMEOUT", TOKEN_RETRY_TIMEOUT))
-    nonnegative_numbers = (("LIVENESS_CHECK_INTERVAL", LIVENESS_CHECK_INTERVAL), ("SCROBBLE_HEALTH_REPEAT_INTERVAL", SCROBBLE_HEALTH_REPEAT_INTERVAL), ("SP_USER_GOT_OFFLINE_DELAY_BEFORE_PAUSE", SP_USER_GOT_OFFLINE_DELAY_BEFORE_PAUSE))
+    nonnegative_numbers = (("LIVENESS_CHECK_INTERVAL", LIVENESS_CHECK_INTERVAL), ("SCROBBLE_HEALTH_REPEAT_INTERVAL", SCROBBLE_HEALTH_REPEAT_INTERVAL), ("SP_USER_GOT_OFFLINE_DELAY_BEFORE_PAUSE", SP_USER_GOT_OFFLINE_DELAY_BEFORE_PAUSE), ("FRIEND_ACTIVITY_GLITCH_HOLD", FRIEND_ACTIVITY_GLITCH_HOLD))
     positive_integers = (("SCROBBLE_HEALTH_MIN_UNMATCHED", SCROBBLE_HEALTH_MIN_UNMATCHED), ("TOKEN_MAX_RETRIES", TOKEN_MAX_RETRIES), ("SPOTIFY_LIVE_DISAPPEARED_COUNTER", SPOTIFY_LIVE_DISAPPEARED_COUNTER))
     for name, value in positive_numbers:
         if not finite_number(value) or value <= 0:
@@ -10456,7 +10474,7 @@ def doctor_check_optional_oauth() -> List[DoctorCheck]:
             advice = make_recovery_advice("spotify.unavailable", "Both Spotify metadata backends are unavailable", recovery_fix_with_guide("Check connectivity and Spotify service availability then run --doctor again with --debug", DOCTOR_GUIDE_URL), True, detail)
             return [make_doctor_check("Metadata", "FAIL", advice.summary, advice.detail, advice)]
         detail = f"Automatic web-player fallback succeeded after the legacy check failed: {legacy_error}"
-        advice = make_recovery_advice("spotify.unavailable", "Legacy OAuth metadata access is unavailable", recovery_fix_with_guide("For a Development Mode app confirm its owner has active Spotify Premium. If Premium is inactive or legacy access remains restricted remove SP_APP_CLIENT_ID and SP_APP_CLIENT_SECRET to use the web-player backend directly or keep them while automatic fallback remains available", OAUTH_GUIDE_URL), False, detail)
+        advice = make_recovery_advice("spotify.unavailable", "Legacy OAuth metadata access is unavailable", recovery_fix_with_guide("For a Personal tier app confirm its owner has active Spotify Premium. If Premium is inactive or legacy access remains restricted remove SP_APP_CLIENT_ID and SP_APP_CLIENT_SECRET to use the web-player backend directly or keep them while automatic fallback remains available", OAUTH_GUIDE_URL), False, detail)
         return [make_doctor_check("Metadata", "WARN", advice.summary, advice.detail, advice)]
 
 
@@ -13054,6 +13072,9 @@ def spotify_monitor_friend_uri(user_uri_id, tracks, csv_file_name):
     visible_last_at = 0
     invisible_since = 0
     absence_advice_shown = False
+    # Other friends in the last response listing the target, and whether the current absence was held as a feed glitch
+    friends_seen_with_target: set[str] = set()
+    glitch_hold_noticed = False
     # Length and count of confirmed absences during the open session
     invisible_seconds = 0
     invisible_periods = 0
@@ -13172,6 +13193,7 @@ def spotify_monitor_friend_uri(user_uri_id, tracks, csv_file_name):
         if sp_found:
             user_not_found = False
             visible_last_at = int(time.time())
+            friends_seen_with_target = activity_friend_ids(sp_friends) - {user_uri_id}
 
             sp_track_uri = sp_data["sp_track_uri"]
             sp_track_uri_id = sp_data["sp_track_uri_id"]
@@ -13433,12 +13455,19 @@ def spotify_monitor_friend_uri(user_uri_id, tracks, csv_file_name):
                     # The target left the activity response, which the live feed does during a private session and both backends do after a sharing or follow change
                     disappeared_counter += 1
                     if disappeared_counter == 1:
+                        glitch_hold_noticed = False
                         verbose_notice(f"Target {user_uri_id} was absent from one activity response. Waiting for confirmation before reporting disappearance")
-                    if disappeared_counter < activity_disappeared_counter():
+                    now = int(time.time())
+                    # Other friends leaving with the target point to a Spotify glitch rather than a private session or a sharing change
+                    friends_missing = len(friends_seen_with_target - activity_friend_ids(sp_friends)) if user_not_found is False else 0
+                    glitch_hold = friends_missing >= FRIEND_ACTIVITY_GLITCH_MIN_MISSING and now - visible_last_at < FRIEND_ACTIVITY_GLITCH_HOLD
+                    if disappeared_counter < activity_disappeared_counter() or glitch_hold:
+                        if glitch_hold and not glitch_hold_noticed and disappeared_counter >= activity_disappeared_counter():
+                            glitch_hold_noticed = True
+                            verbose_notice(f"Target {user_uri_id} and {friends_missing} other friends are missing from the activity response, which points to a Spotify glitch. Holding the disappearance report for up to {display_time(FRIEND_ACTIVITY_GLITCH_HOLD)} after the target was last seen")
                         debug_monitor_check_timing(check_count, user_uri_id, check_started_at, check_interval)
                         time.sleep(check_interval)
                         continue
-                    now = int(time.time())
                     if user_not_found is False:
                         invisible_since = visible_last_at or now
                         absence_advice_shown = False
@@ -13520,6 +13549,7 @@ def spotify_monitor_friend_uri(user_uri_id, tracks, csv_file_name):
                             send_notification_channels("active", m_subject, m_body, m_body_html, ACTIVE_NOTIFICATION)
                         print_cur_ts("Timestamp:\t\t\t")
                     visible_last_at = int(time.time())
+                    friends_seen_with_target = activity_friend_ids(sp_friends) - {user_uri_id}
 
                 user_not_found = False
                 sp_ts = sp_data["sp_ts"]

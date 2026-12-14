@@ -117,9 +117,11 @@ spotify_monitor --config-file spotify_monitor_scrobble_health.conf --monitor-mod
 
 Spotify Monitor by default follows Spotify's Listening Activity live feed, the source behind the Friend Activity panel in the desktop client. It shows the current track as soon as playback starts, reports pauses and skips and also includes friends who share their listening activity with selected people only. The feed lists up to 100 users. The live feed and the legacy endpoint can each list friends the other does not, so `--list-friends` compares both and names the differences. When only the other backend lists the target, setup offers to switch to it and save the choice. Doctor prints the setting to save plus a monitoring command to use each time if you keep the choice on the command line. That command does not change the configuration file. Doctor also tries the other backend when the request to the selected one fails and suggests the switch if that backend answers.
 
-A session starts when playback is observed. Starting the tool while playback is stopped shows the last shared track. During a session, the tool reports each pause and its length. A pause keeps the session open and the session ends when the inactivity timer runs out after playback stops.
+A session starts when playback is observed. Starting the tool while playback is stopped shows the last shared track. During a session, the tool reports each pause and its length. A pause keeps the session open and the session ends when the inactivity timer runs out after playback stops. Spotify does not share podcast episodes or audiobooks in the feed. While the user plays one, the feed shows the last music track as paused, so the tool reports a pause and ends the session when the inactivity timer runs out.
 
 The feed drops a user who starts a private session, turns off activity sharing, blocks the monitoring account or, when sharing with all followers, is no longer followed by it. The tool cannot tell these causes apart. After `SPOTIFY_LIVE_DISAPPEARED_COUNTER` checks in a row without the user, it reports `is no longer visible in listening activity` and checks every `SPOTIFY_LIVE_DISAPPEARED_CHECK_INTERVAL` seconds (`-m`) until the user returns, then reports `is visible again after` with the time away. After six hours away it prints the follow and sharing advice once, since a private session ends sooner. These reports use the inactive and active notification settings. A session stays open while the user is away and its summary lists the time the user was not visible.
+
+Spotify sometimes drops several users from the feed for a minute or two. When at least two other friends listed with the user leave the same response, the tool treats the absence as such a glitch and holds the report. It reports the absence once those friends are back while the user is still missing, or once `FRIEND_ACTIVITY_GLITCH_HOLD` seconds have passed since the user was last seen. A user who returns before that is not reported. The check needs at least two other friends who share their listening activity with the monitoring account. Set `FRIEND_ACTIVITY_GLITCH_HOLD = 0` to report every absence after the usual checks.
 
 Songs on loop are counted when a song is played again from its start `SONG_ON_LOOP_VALUE` times.
 
@@ -139,6 +141,7 @@ Polling can miss short tracks and quick changes between checks.
 | `SPOTIFY_LIVE_INACTIVITY_CHECK` | `-o` | 180 seconds | Time without playback after which the session ends |
 | `SPOTIFY_LIVE_DISAPPEARED_COUNTER` | | 2 checks | Checks in a row without the user before the absence is reported |
 | `SPOTIFY_LIVE_DISAPPEARED_CHECK_INTERVAL` | `-m` | 30 seconds | Time between checks while the user is not visible |
+| `FRIEND_ACTIVITY_GLITCH_HOLD` | | 300 seconds | Longest wait before reporting an absence shared by other friends, for both backends |
 
 `--doctor` warns when an interval is below 5 seconds. The TRAP and ABRT signals adjust the inactivity timer. See [Signal Controls](usage.md#signal-controls-macoslinuxunix) for the full list.
 
@@ -153,7 +156,7 @@ To use the legacy endpoint, save `FRIEND_ACTIVITY_BACKEND = "buddylist"` in the 
 spotify_monitor --friend-activity-backend buddylist SPOTIFY_USER_ID
 ```
 
-The setting also applies to `--list-friends`, `--doctor` and cookie validation. It does not affect scrobble health. With `--config-file none`, only the command-line choice applies. To use a saved choice, select its configuration with `--config-file PATH`. The legacy backend has its own timers. `-c`, `-o` and `-m` set them when it is selected. The endpoint drops a user for a few checks now and then, so the tool reports `has disappeared from Friend Activity` only after `REMOVED_DISAPPEARED_COUNTER` checks in a row and prints the follow and sharing advice at once.
+The setting also applies to `--list-friends`, `--doctor` and cookie validation. It does not affect scrobble health. With `--config-file none`, only the command-line choice applies. To use a saved choice, select its configuration with `--config-file PATH`. The legacy backend has its own timers. `-c`, `-o` and `-m` set them when it is selected. The endpoint drops a user for a few checks now and then, so the tool reports `has disappeared from Friend Activity` only after `REMOVED_DISAPPEARED_COUNTER` checks in a row and prints the follow and sharing advice at once. `FRIEND_ACTIVITY_GLITCH_HOLD` holds the report the same way when other friends disappear with the user.
 
 | Setting | One-run option | Default | Purpose |
 | --- | --- | ---: | --- |
@@ -239,7 +242,7 @@ The focused setup wizard guides these steps:
 6. If another Spotify account will be authorized, add it under the app's User Management.
 7. Approve the read-only `user-read-recently-played` scope. After Spotify redirects, copy the complete URL from the browser address bar and paste it into setup. The browser page itself does not need to load.
 
-Spotify documents the Dashboard flow in [Creating an App](https://developer.spotify.com/documentation/web-api/concepts/apps) and the authorization exchange in [Authorization Code with PKCE Flow](https://developer.spotify.com/documentation/web-api/tutorials/code-pkce-flow).
+Spotify documents the Dashboard flow in [Creating an App](https://developer.spotify.com/personal/documentation/web-api/concepts/apps) and the authorization exchange in [Authorization Code with PKCE Flow](https://developer.spotify.com/personal/documentation/web-api/concepts/authorization-code-pkce-flow).
 
 The Client ID and redirect URI are non-secret settings saved in `spotify_monitor_scrobble_health.conf`. Advanced setups can change `SPOTIFY_SCROBBLE_REDIRECT_URI` in that file then run authorization again. Use HTTPS for a non-loopback redirect. The refresh token is private and setup saves it as `SPOTIFY_SCROBBLE_REFRESH_TOKEN` in `.env.scrobble_health`. A Client Secret is never requested or stored.
 
@@ -424,7 +427,7 @@ The generated configuration file documents other client-mode settings. Keep thei
 
 Normal use does not need a Spotify OAuth app. This optional legacy path uses the Spotify Web API for track details and playlist owner details when Spotipy is installed. Configure it only if you already have a working app with verified access to the legacy endpoints. When this path is unavailable, Spotify Monitor falls back to web-player metadata.
 
-Spotify requires the owner of every Development Mode app to keep an active Premium subscription. This applies to old and new apps. A Development Mode app stops working when the owner loses Premium and resumes after the owner resubscribes. An HTTP 403 is consistent with restricted legacy access but does not prove the cause by itself. The doctor checks this path live and reports a warning when web-player metadata succeeds. See Spotify's [official migration guide](https://developer.spotify.com/documentation/web-api/tutorials/february-2026-migration-guide).
+Spotify requires the owner of every Personal tier app (formerly Development Mode) to keep an active Premium subscription. This applies to old and new apps. A Personal tier app stops working when the owner loses Premium and resumes after the owner resubscribes. An HTTP 403 is consistent with restricted legacy access but does not prove the cause by itself. The doctor checks this path live and reports a warning when web-player metadata succeeds. See Spotify's [official migration guide](https://developer.spotify.com/personal/documentation/web-api/references/changes/february-2026).
 
 If you already have a working app or want to create a new one:
 
