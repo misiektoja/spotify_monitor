@@ -38,6 +38,8 @@ If a friend you monitored before version 3.4 is now reported as not visible, run
 
 If monitoring reports `is no longer visible in listening activity` while the user is listening, the user most likely started a private session. The tool reports when the user is visible again and how long that took. After six hours away it prints the follow and sharing advice, since a private session ends sooner. If the user is visible again a minute or two later, Spotify probably dropped the user from the feed for a moment. When other friends disappear at the same time the tool holds the report, see [Friend Activity Backend](configuration.md#friend-activity-backend).
 
+If monitoring reports `PAUSED` and then `INACTIVE` while the user is still listening, the user is probably playing a podcast or audiobook. The live feed shows the last music track as paused during such playback, see [Friend Activity Backend](configuration.md#friend-activity-backend).
+
 In an interactive terminal, Doctor offers a delivery test for each ready notification channel. Each test sends one real message only if you answer Yes. The default is No. Ctrl+C ends the run. Delivery tests are not offered in noninteractive runs.
 
 The **Next steps** block gives the monitoring command with your target, selected file paths and explicit monitoring options, including the backend, timers and notification switches. Private command-line values appear as uppercase placeholders to replace before running. These options must remain in later commands unless you save the settings. Resolve failing checks before starting.
