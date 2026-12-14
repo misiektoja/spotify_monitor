@@ -2,6 +2,14 @@
 
 This is a high-level summary of the most important changes.
 
+# Changes in 3.6.4 (TBD)
+
+Version **3.6.4** uses Spotify's new **Personal tier** name for user-owned Spotify apps.
+
+**Features and improvements**:
+
+- **IMPROVE:** **Spotify Personal tier wording** - Spotify renamed Development Mode apps to the **Personal tier** on 8 December 2026. Scrobble health setup, Doctor and recovery messages now use the new name and link to Spotify's current app, PKCE and quota guides. The apps work as before and their owner still needs Spotify Premium
+
 # Changes in 3.6.3 (01 Dec 2026)
 
 Version **3.6.3** reports failed Last.fm requests in scrobble health mode as **Last.fm** failures instead of Spotify failures and names the new **Last.fm Pro** requirement for API keys.
