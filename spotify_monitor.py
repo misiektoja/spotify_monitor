@@ -69,7 +69,7 @@ SP_DC_COOKIE = "your_sp_dc_cookie_value"
 # ----------------------------
 
 # These settings enable the legacy Web API path for track and playlist metadata
-# Spotify requires the owner of every Development Mode app to keep an active Premium subscription
+# Spotify requires the owner of every Personal tier app to keep an active Premium subscription
 # Do not create a new Spotify app only for this tool because the web-player backend already provides the required metadata
 # Configure these values only for an app whose owner has Premium and that you have verified still supports the legacy endpoints
 # Restricted or incomplete apps fall back automatically to the anonymous Spotify web-player backend
@@ -366,10 +366,10 @@ LASTFM_API_KEY = ""
 
 # Client ID from an app created in the Spotify Developer Dashboard
 # The app must allow the redirect URI below and authorize user-read-recently-played through PKCE
-# The app owner needs Spotify Premium in Development Mode
+# The app owner needs Spotify Premium on the Personal tier
 # Dashboard: https://developer.spotify.com/dashboard
-# App creation guide: https://developer.spotify.com/documentation/web-api/concepts/apps
-# PKCE guide: https://developer.spotify.com/documentation/web-api/tutorials/code-pkce-flow
+# App creation guide: https://developer.spotify.com/personal/documentation/web-api/concepts/apps
+# PKCE guide: https://developer.spotify.com/personal/documentation/web-api/concepts/authorization-code-pkce-flow
 # Easiest setup and reauthorization: run --setup-scrobble-health or --authorize-scrobble-health
 # Can also be set using --scrobble-client-id
 SPOTIFY_SCROBBLE_CLIENT_ID = ""
@@ -1182,9 +1182,9 @@ LASTFM_API_KEY_GUIDE_URL = DOCS_BASE_URL + "/configuration/#lastfm-api-key"
 SCROBBLE_HEALTH_GUIDE_URL = DOCS_BASE_URL + "/configuration/#lastfm-scrobble-health"
 SPOTIFY_WEB_LOGIN_URL = "https://open.spotify.com/"
 SPOTIFY_DEVELOPER_DASHBOARD_URL = "https://developer.spotify.com/dashboard"
-SPOTIFY_APPS_GUIDE_URL = "https://developer.spotify.com/documentation/web-api/concepts/apps"
-SPOTIFY_PKCE_GUIDE_URL = "https://developer.spotify.com/documentation/web-api/tutorials/code-pkce-flow"
-SPOTIFY_QUOTA_GUIDE_URL = "https://developer.spotify.com/documentation/web-api/concepts/quota-modes"
+SPOTIFY_APPS_GUIDE_URL = "https://developer.spotify.com/personal/documentation/web-api/concepts/apps"
+SPOTIFY_PKCE_GUIDE_URL = "https://developer.spotify.com/personal/documentation/web-api/concepts/authorization-code-pkce-flow"
+SPOTIFY_QUOTA_GUIDE_URL = "https://developer.spotify.com/personal/documentation/web-api/concepts/rate-limits-personal"
 SPOTIFY_SCROBBLE_AUTHORIZE_URL = "https://accounts.spotify.com/authorize"
 SPOTIFY_SCROBBLE_TOKEN_URL = "https://accounts.spotify.com/api/token"
 SPOTIFY_SCROBBLE_RECENT_URL = "https://api.spotify.com/v1/me/player/recently-played"
@@ -1810,7 +1810,7 @@ def classify_recovery_error(error: Any = None, context: str = "runtime", detail:
         return classify_lastfm_error(error, safe_detail)
     if isinstance(error, SpotifyQuotaExceededError):
         wait_text = f" Spotify requested a wait of {display_time(error.retry_after)}." if error.retry_after is not None else ""
-        fix = f"Wait for the user-owned Spotify app quota to recover.{wait_text} If this repeats: {polling_interval_fix(True)}. Development Mode quota is shared across apps owned by the same developer account"
+        fix = f"Wait for the user-owned Spotify app quota to recover.{wait_text} If this repeats: {polling_interval_fix(True)}. Personal tier quota is shared across apps owned by the same developer account"
         return make_recovery_advice("spotify.quota_exceeded", "Spotify recent-play application quota is exhausted", recovery_fix_with_guide(fix, SPOTIFY_QUOTA_GUIDE_URL), True, safe_detail)
     if isinstance(error, SpotifyScrobbleAuthorizationError):
         if context == "authorize_scrobble_health":
@@ -1968,7 +1968,7 @@ def classify_recovery_error(error: Any = None, context: str = "runtime", detail:
             return make_recovery_advice("auth.client_invalid", "Spotify rejected the client credentials", recovery_fix_with_guide("Re-export the Spotify Desktop Client login request", CLIENT_GUIDE_URL), False, safe_detail)
         return make_recovery_advice("auth.rejected", "Spotify rejected authentication", recovery_fix_with_guide("Refresh the configured credentials then run --doctor", DOCTOR_GUIDE_URL), False, safe_detail)
     if status == 403 and context == "metadata":
-        return make_recovery_advice("spotify.unavailable", "The legacy Spotify metadata path is restricted", recovery_fix_with_guide("For a Development Mode app confirm its owner has active Spotify Premium. If Premium is inactive or legacy access remains restricted remove the optional OAuth credentials and use the automatic web-player fallback", OAUTH_GUIDE_URL), False, safe_detail)
+        return make_recovery_advice("spotify.unavailable", "The legacy Spotify metadata path is restricted", recovery_fix_with_guide("For a Personal tier app confirm its owner has active Spotify Premium. If Premium is inactive or legacy access remains restricted remove the optional OAuth credentials and use the automatic web-player fallback", OAUTH_GUIDE_URL), False, safe_detail)
     if status == 403:
         if context.startswith("cookie"):
             return make_recovery_advice("auth.rejected", "Spotify rejected the authenticated cookie request", recovery_fix_with_guide(cookie_auth_recovery_fix(), cookie_auth_recovery_guide_url()), False, safe_detail)
@@ -3693,7 +3693,7 @@ def run_set_lastfm_credentials(env_file=None, interactive=None, input_func=None,
 def print_spotify_scrobble_app_guidance(redirect_uri: str) -> None:
     print("\nSpotify recent-play app\n")
     print("Scrobble health needs a Spotify app owned by you so its API quota is not shared with every Spotify Monitor user.")
-    print("The Spotify account that owns a Development Mode app must have Premium.")
+    print("The Spotify account that owns a Personal tier app must have Premium.")
     print(colorize_links(f"\n1. Open the Spotify Developer Dashboard: {SPOTIFY_DEVELOPER_DASHBOARD_URL}"))
     print("2. Create an app or open an existing app.")
     print(f"3. Add this exact Redirect URI in the app settings: {redirect_uri}")
@@ -10456,7 +10456,7 @@ def doctor_check_optional_oauth() -> List[DoctorCheck]:
             advice = make_recovery_advice("spotify.unavailable", "Both Spotify metadata backends are unavailable", recovery_fix_with_guide("Check connectivity and Spotify service availability then run --doctor again with --debug", DOCTOR_GUIDE_URL), True, detail)
             return [make_doctor_check("Metadata", "FAIL", advice.summary, advice.detail, advice)]
         detail = f"Automatic web-player fallback succeeded after the legacy check failed: {legacy_error}"
-        advice = make_recovery_advice("spotify.unavailable", "Legacy OAuth metadata access is unavailable", recovery_fix_with_guide("For a Development Mode app confirm its owner has active Spotify Premium. If Premium is inactive or legacy access remains restricted remove SP_APP_CLIENT_ID and SP_APP_CLIENT_SECRET to use the web-player backend directly or keep them while automatic fallback remains available", OAUTH_GUIDE_URL), False, detail)
+        advice = make_recovery_advice("spotify.unavailable", "Legacy OAuth metadata access is unavailable", recovery_fix_with_guide("For a Personal tier app confirm its owner has active Spotify Premium. If Premium is inactive or legacy access remains restricted remove SP_APP_CLIENT_ID and SP_APP_CLIENT_SECRET to use the web-player backend directly or keep them while automatic fallback remains available", OAUTH_GUIDE_URL), False, detail)
         return [make_doctor_check("Metadata", "WARN", advice.summary, advice.detail, advice)]
 
 
