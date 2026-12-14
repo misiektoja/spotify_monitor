@@ -326,6 +326,10 @@ SPOTIFY_DISAPPEARED_CHECK_INTERVAL = 180  # 3 minutes
 # Settings for both backends
 # ============================
 
+# Longest wait after the user was last seen before reporting a disappearance shared by at least two other friends; in seconds
+# Spotify sometimes drops several users at once for a minute or two. Set to 0 to report such disappearances at once
+FRIEND_ACTIVITY_GLITCH_HOLD = 300  # 5 minutes
+
 # How many recently listened songs to display in the inactive notification email
 # Set to 0 to disable the recently listened songs list
 INACTIVE_EMAIL_RECENT_SONGS_COUNT = 10
@@ -904,6 +908,7 @@ SPOTIFY_ERROR_INTERVAL = 0
 SPOTIFY_INACTIVITY_CHECK = 0
 REMOVED_DISAPPEARED_COUNTER = 0
 SPOTIFY_DISAPPEARED_CHECK_INTERVAL = 0
+FRIEND_ACTIVITY_GLITCH_HOLD = 0
 INACTIVE_EMAIL_RECENT_SONGS_COUNT = 0
 PLAYED_FOR_DURATION_TOLERANCE = 0
 DETECT_CROSSFADED_SONGS = False
@@ -1059,6 +1064,9 @@ LIVE_STORM_SAMPLES = 2
 
 # Absence after which the live backend prints the follow and sharing advice, long enough to outlast a private session
 LIVE_ABSENCE_ADVICE_AFTER = 6 * 3600
+
+# Other friends that must leave the activity response along with the target for the absence to count as a feed glitch
+FRIEND_ACTIVITY_GLITCH_MIN_MISSING = 2
 
 # Short-lived profile and context metadata avoids extra requests on every track change
 SP_ACTIVITY_METADATA_CACHE: dict = {}
@@ -8818,6 +8826,16 @@ def spotify_get_friend_info(friend_activity, uri):
     return False, {}
 
 
+# Returns the IDs of the users listed in one Friend Activity response
+def activity_friend_ids(friend_activity) -> set[str]:
+    ids: set[str] = set()
+    for friend in friend_activity.get("friends", []):
+        uri = (friend.get("user") or {}).get("uri")
+        if isinstance(uri, str) and uri.startswith("spotify:user:"):
+            ids.add(uri.split("spotify:user:", 1)[1])
+    return ids
+
+
 # Returns True when complete non-placeholder OAuth app credentials are configured
 def spotify_has_oauth_app_credentials():
     return not any([not SP_APP_CLIENT_ID, SP_APP_CLIENT_ID == "your_spotify_app_client_id", not SP_APP_CLIENT_SECRET, SP_APP_CLIENT_SECRET == "your_spotify_app_client_secret"])
@@ -9983,7 +10001,7 @@ def runtime_boolean_errors() -> List[str]:
 def runtime_configuration_errors() -> List[str]:
     errors: List[str] = []
     positive_numbers = (("SPOTIFY_LIVE_CHECK_INTERVAL", SPOTIFY_LIVE_CHECK_INTERVAL), ("SPOTIFY_LIVE_ACTIVE_CHECK_INTERVAL", SPOTIFY_LIVE_ACTIVE_CHECK_INTERVAL), ("SPOTIFY_LIVE_ERROR_INTERVAL", SPOTIFY_LIVE_ERROR_INTERVAL), ("SPOTIFY_LIVE_INACTIVITY_CHECK", SPOTIFY_LIVE_INACTIVITY_CHECK), ("SPOTIFY_CHECK_INTERVAL", SPOTIFY_CHECK_INTERVAL), ("SPOTIFY_ERROR_INTERVAL", SPOTIFY_ERROR_INTERVAL), ("SPOTIFY_INACTIVITY_CHECK", SPOTIFY_INACTIVITY_CHECK), ("SPOTIFY_DISAPPEARED_CHECK_INTERVAL", SPOTIFY_DISAPPEARED_CHECK_INTERVAL), ("SPOTIFY_LIVE_DISAPPEARED_CHECK_INTERVAL", SPOTIFY_LIVE_DISAPPEARED_CHECK_INTERVAL), ("SCROBBLE_HEALTH_CHECK_INTERVAL", SCROBBLE_HEALTH_CHECK_INTERVAL), ("SCROBBLE_HEALTH_DEAD_PERIOD", SCROBBLE_HEALTH_DEAD_PERIOD), ("SCROBBLE_HEALTH_MATCH_WINDOW", SCROBBLE_HEALTH_MATCH_WINDOW), ("SCROBBLE_HEALTH_LOOKBACK", SCROBBLE_HEALTH_LOOKBACK), ("CHECK_INTERNET_TIMEOUT", CHECK_INTERNET_TIMEOUT), ("TOKEN_RETRY_TIMEOUT", TOKEN_RETRY_TIMEOUT))
-    nonnegative_numbers = (("LIVENESS_CHECK_INTERVAL", LIVENESS_CHECK_INTERVAL), ("SCROBBLE_HEALTH_REPEAT_INTERVAL", SCROBBLE_HEALTH_REPEAT_INTERVAL), ("SP_USER_GOT_OFFLINE_DELAY_BEFORE_PAUSE", SP_USER_GOT_OFFLINE_DELAY_BEFORE_PAUSE))
+    nonnegative_numbers = (("LIVENESS_CHECK_INTERVAL", LIVENESS_CHECK_INTERVAL), ("SCROBBLE_HEALTH_REPEAT_INTERVAL", SCROBBLE_HEALTH_REPEAT_INTERVAL), ("SP_USER_GOT_OFFLINE_DELAY_BEFORE_PAUSE", SP_USER_GOT_OFFLINE_DELAY_BEFORE_PAUSE), ("FRIEND_ACTIVITY_GLITCH_HOLD", FRIEND_ACTIVITY_GLITCH_HOLD))
     positive_integers = (("SCROBBLE_HEALTH_MIN_UNMATCHED", SCROBBLE_HEALTH_MIN_UNMATCHED), ("TOKEN_MAX_RETRIES", TOKEN_MAX_RETRIES), ("SPOTIFY_LIVE_DISAPPEARED_COUNTER", SPOTIFY_LIVE_DISAPPEARED_COUNTER))
     for name, value in positive_numbers:
         if not finite_number(value) or value <= 0:
@@ -13054,6 +13072,9 @@ def spotify_monitor_friend_uri(user_uri_id, tracks, csv_file_name):
     visible_last_at = 0
     invisible_since = 0
     absence_advice_shown = False
+    # Other friends in the last response listing the target, and whether the current absence was held as a feed glitch
+    friends_seen_with_target: set[str] = set()
+    glitch_hold_noticed = False
     # Length and count of confirmed absences during the open session
     invisible_seconds = 0
     invisible_periods = 0
@@ -13172,6 +13193,7 @@ def spotify_monitor_friend_uri(user_uri_id, tracks, csv_file_name):
         if sp_found:
             user_not_found = False
             visible_last_at = int(time.time())
+            friends_seen_with_target = activity_friend_ids(sp_friends) - {user_uri_id}
 
             sp_track_uri = sp_data["sp_track_uri"]
             sp_track_uri_id = sp_data["sp_track_uri_id"]
@@ -13433,12 +13455,19 @@ def spotify_monitor_friend_uri(user_uri_id, tracks, csv_file_name):
                     # The target left the activity response, which the live feed does during a private session and both backends do after a sharing or follow change
                     disappeared_counter += 1
                     if disappeared_counter == 1:
+                        glitch_hold_noticed = False
                         verbose_notice(f"Target {user_uri_id} was absent from one activity response. Waiting for confirmation before reporting disappearance")
-                    if disappeared_counter < activity_disappeared_counter():
+                    now = int(time.time())
+                    # Other friends leaving with the target point to a Spotify glitch rather than a private session or a sharing change
+                    friends_missing = len(friends_seen_with_target - activity_friend_ids(sp_friends)) if user_not_found is False else 0
+                    glitch_hold = friends_missing >= FRIEND_ACTIVITY_GLITCH_MIN_MISSING and now - visible_last_at < FRIEND_ACTIVITY_GLITCH_HOLD
+                    if disappeared_counter < activity_disappeared_counter() or glitch_hold:
+                        if glitch_hold and not glitch_hold_noticed and disappeared_counter >= activity_disappeared_counter():
+                            glitch_hold_noticed = True
+                            verbose_notice(f"Target {user_uri_id} and {friends_missing} other friends are missing from the activity response, which points to a Spotify glitch. Holding the disappearance report for up to {display_time(FRIEND_ACTIVITY_GLITCH_HOLD)} after the target was last seen")
                         debug_monitor_check_timing(check_count, user_uri_id, check_started_at, check_interval)
                         time.sleep(check_interval)
                         continue
-                    now = int(time.time())
                     if user_not_found is False:
                         invisible_since = visible_last_at or now
                         absence_advice_shown = False
@@ -13520,6 +13549,7 @@ def spotify_monitor_friend_uri(user_uri_id, tracks, csv_file_name):
                             send_notification_channels("active", m_subject, m_body, m_body_html, ACTIVE_NOTIFICATION)
                         print_cur_ts("Timestamp:\t\t\t")
                     visible_last_at = int(time.time())
+                    friends_seen_with_target = activity_friend_ids(sp_friends) - {user_uri_id}
 
                 user_not_found = False
                 sp_ts = sp_data["sp_ts"]
