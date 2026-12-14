@@ -2,14 +2,13 @@
 
 This is a high-level summary of the most important changes.
 
-# Changes in 3.6.4 (TBD)
+# Changes in 3.6.4 (14 Dec 2026)
 
 Version **3.6.4** holds the **visibility alert** when Spotify drops several friends from Friend Activity at once, so short Spotify glitches no longer send alerts. It also uses Spotify's new **Personal tier** name for user-owned Spotify apps.
 
 **Features and improvements**:
 
 - **IMPROVE:** **Fewer false visibility alerts during Spotify glitches** - Spotify sometimes drops several users from Friend Activity for a minute or two, which sent a **no longer visible** alert followed by a **visible again** alert. When at least two other friends leave the feed together with the target, the report now waits until they return or until **`FRIEND_ACTIVITY_GLITCH_HOLD`** (5 minutes by default) has passed since the target was last seen. A target back by then is not reported. The check needs at least two other friends who share listening activity with the monitoring account. It applies to both backends and `0` turns it off (thanks [@kairo702](https://github.com/kairo702) for the idea, closes [#92](https://github.com/misiektoja/spotify_monitor/issues/92))
-
 - **IMPROVE:** **Spotify Personal tier wording** - Spotify renamed Development Mode apps to the **Personal tier** on 8 December 2026. Scrobble health setup, Doctor and recovery messages now use the new name and link to Spotify's current app, PKCE and quota guides. The apps work as before and their owner still needs Spotify Premium
 
 # Changes in 3.6.3 (01 Dec 2026)
