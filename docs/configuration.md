@@ -121,6 +121,8 @@ A session starts when playback is observed. Starting the tool while playback is 
 
 The feed drops a user who starts a private session, turns off activity sharing, blocks the monitoring account or, when sharing with all followers, is no longer followed by it. The tool cannot tell these causes apart. After `SPOTIFY_LIVE_DISAPPEARED_COUNTER` checks in a row without the user, it reports `is no longer visible in listening activity` and checks every `SPOTIFY_LIVE_DISAPPEARED_CHECK_INTERVAL` seconds (`-m`) until the user returns, then reports `is visible again after` with the time away. After six hours away it prints the follow and sharing advice once, since a private session ends sooner. These reports use the inactive and active notification settings. A session stays open while the user is away and its summary lists the time the user was not visible.
 
+Spotify sometimes drops several users from the feed for a minute or two. When at least two other friends listed with the user leave the same response, the tool treats the absence as such a glitch and holds the report. It reports the absence once those friends are back while the user is still missing, or once `FRIEND_ACTIVITY_GLITCH_HOLD` seconds have passed since the user was last seen. A user who returns before that is not reported. The check needs at least two other friends who share their listening activity with the monitoring account. Set `FRIEND_ACTIVITY_GLITCH_HOLD = 0` to report every absence after the usual checks.
+
 Songs on loop are counted when a song is played again from its start `SONG_ON_LOOP_VALUE` times.
 
 To save this backend as the default, set `FRIEND_ACTIVITY_BACKEND = "listening_activity"` in the configuration file. Alternatively, include `--friend-activity-backend listening_activity` each time you run the tool:
@@ -139,6 +141,7 @@ Polling can miss short tracks and quick changes between checks.
 | `SPOTIFY_LIVE_INACTIVITY_CHECK` | `-o` | 180 seconds | Time without playback after which the session ends |
 | `SPOTIFY_LIVE_DISAPPEARED_COUNTER` | | 2 checks | Checks in a row without the user before the absence is reported |
 | `SPOTIFY_LIVE_DISAPPEARED_CHECK_INTERVAL` | `-m` | 30 seconds | Time between checks while the user is not visible |
+| `FRIEND_ACTIVITY_GLITCH_HOLD` | | 300 seconds | Longest wait before reporting an absence shared by other friends, for both backends |
 
 `--doctor` warns when an interval is below 5 seconds. The TRAP and ABRT signals adjust the inactivity timer. See [Signal Controls](usage.md#signal-controls-macoslinuxunix) for the full list.
 
@@ -153,7 +156,7 @@ To use the legacy endpoint, save `FRIEND_ACTIVITY_BACKEND = "buddylist"` in the 
 spotify_monitor --friend-activity-backend buddylist SPOTIFY_USER_ID
 ```
 
-The setting also applies to `--list-friends`, `--doctor` and cookie validation. It does not affect scrobble health. With `--config-file none`, only the command-line choice applies. To use a saved choice, select its configuration with `--config-file PATH`. The legacy backend has its own timers. `-c`, `-o` and `-m` set them when it is selected. The endpoint drops a user for a few checks now and then, so the tool reports `has disappeared from Friend Activity` only after `REMOVED_DISAPPEARED_COUNTER` checks in a row and prints the follow and sharing advice at once.
+The setting also applies to `--list-friends`, `--doctor` and cookie validation. It does not affect scrobble health. With `--config-file none`, only the command-line choice applies. To use a saved choice, select its configuration with `--config-file PATH`. The legacy backend has its own timers. `-c`, `-o` and `-m` set them when it is selected. The endpoint drops a user for a few checks now and then, so the tool reports `has disappeared from Friend Activity` only after `REMOVED_DISAPPEARED_COUNTER` checks in a row and prints the follow and sharing advice at once. `FRIEND_ACTIVITY_GLITCH_HOLD` holds the report the same way when other friends disappear with the user.
 
 | Setting | One-run option | Default | Purpose |
 | --- | --- | ---: | --- |
