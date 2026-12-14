@@ -428,6 +428,31 @@ def test_a_legacy_disappearance_names_its_causes_and_times_the_return(loop_envir
     assert "no longer visible" not in output
 
 
+# A legacy response that loses other friends along with the target holds the report as a glitch
+def test_a_legacy_feed_glitch_holds_the_disappearance_report(loop_environment, monkeypatch, capsys):
+    monkeypatch.setattr(monitor, "FRIEND_ACTIVITY_BACKEND", "buddylist")
+    monkeypatch.setattr(monitor, "REMOVED_DISAPPEARED_COUNTER", 2)
+    monkeypatch.setattr(monitor, "FRIEND_ACTIVITY_GLITCH_HOLD", 300)
+    monkeypatch.setattr(monitor, "TOKEN_SOURCE", "cookie")
+    monkeypatch.setattr(monitor, "spotify_get_access_token_from_sp_dc", lambda cookie: "live-token")
+    removed = Mock(return_value=False)
+    monkeypatch.setattr(monitor, "is_user_removed", removed)
+    now_ms = int(loop_environment.now) * 1000
+    everyone = {"friends": [friend for user in ("watched-user", "first-friend", "second-friend") for friend in buddy_list(user, now_ms)["friends"]]}
+    payloads = [everyone] * 2 + [{"friends": []}] * 3 + [everyone]
+    monkeypatch.setattr(monitor, "spotify_get_friends_json", Mock(side_effect=payloads))
+    monkeypatch.setattr(monitor, "spotify_get_track_info", lambda *arguments, **keywords: track_metadata())
+    monkeypatch.setattr(monitor, "spotify_get_playlist_owner_and_image", lambda *arguments, **keywords: ("Playlist Owner", ""))
+    loop_environment.stop_after = len(payloads) - 1
+
+    run_one_iteration(loop_environment)
+
+    output = capsys.readouterr().out
+    assert "has disappeared from Friend Activity" not in output
+    assert "has reappeared" not in output
+    removed.assert_not_called()
+
+
 # Verifies a target missing at startup but listed by the other backend gets the switch hint instead of the follow advice
 def test_startup_names_the_other_backend_when_it_lists_the_target(loop_environment, monkeypatch, capsys):
     monkeypatch.setattr(monitor, "FRIEND_ACTIVITY_BACKEND", "listening_activity")

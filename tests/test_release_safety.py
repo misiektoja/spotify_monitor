@@ -74,6 +74,14 @@ def test_invalid_runtime_timing(monkeypatch, value):
     assert any(setting in error for error in validate())
 
 
+# The glitch hold accepts zero to turn it off and rejects negative or non-numeric values
+@pytest.mark.parametrize("value,valid", [(0, True), (300, True), (-1, False), (float("nan"), False), ("300", False)])
+def test_glitch_hold_validation(monkeypatch, value, valid):
+    monkeypatch.setattr(monitor, "FRIEND_ACTIVITY_GLITCH_HOLD", value)
+    errors = [error for error in monitor.runtime_configuration_errors() if "FRIEND_ACTIVITY_GLITCH_HOLD" in error]
+    assert not errors if valid else errors
+
+
 # Normal startup must report invalid timing before attempting a connection
 def test_normal_startup_validates_before_network(monkeypatch, tmp_path, capsys):
     config = tmp_path / "settings.conf"
